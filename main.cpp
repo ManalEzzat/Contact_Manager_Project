@@ -1,66 +1,151 @@
 #include <iostream>
-#include "Contact.h"
-#include "HashTable.h"
-#include "RecentList.h"
+#include <string>
+#include "ContactManager.h"
 using namespace std;
 
-int main() {
-    HashTable phoneTable;
-    RecentList recentContacts;
+const string DATA_FILE = "contacts.txt";
 
-    // Create sample contacts
-    Contact* c1 = new Contact("Saleh ElSaleh", "0500-0101", "saleh@example.com");
-    Contact* c2 = new Contact("Zeina Ismail", "0500-0102", "zeina@example.com");
-    Contact* c3 = new Contact("Hend Ragab", "0500-0103", "hend@example.com");
-    Contact* c4 = new Contact("Sham Anas", "0500-33455", "sham@example.com");
-    Contact* c5 = new Contact("Ali Ibrahim", "0500-0105", "ali@example.com");
-    Contact* c6 = new Contact("Omar Khaled", "0500-0106", "omar@example.com");
-    Contact* dup = new Contact("Duplicate User", "0500-0101", "dup@example.com");
+static bool readLine(const string &prompt, string &out)
+{
+    cout << prompt;
+    return static_cast<bool>(getline(cin, out));
+}
 
-    // 1. Test insertion
-    cout << "--- 1. Testing HashTable Insert ---\n";
-    cout << "Insert Saleh: " << (phoneTable.insert(c1) ? "Success" : "Failed") << "\n";
-    cout << "Insert Zeina: " << (phoneTable.insert(c2) ? "Success" : "Failed") << "\n";
-    cout << "Insert Hend:  " << (phoneTable.insert(c3) ? "Success" : "Failed") << "\n";
-    cout << "Insert Sham:  " << (phoneTable.insert(c4) ? "Success" : "Failed") << "\n";
-    cout << "Insert Ali:   " << (phoneTable.insert(c5) ? "Success" : "Failed") << "\n";
-    cout << "Insert Omar:  " << (phoneTable.insert(c6) ? "Success" : "Failed") << "\n";
-    cout << "Insert Duplicate (0500-0101): "
-         << (phoneTable.insert(dup) ? "Success" : "Blocked (Expected)") << "\n\n";
+static int readChoice()
+{
+    string line;
+    if (!readLine("Choice: ", line))
+        return -2;
 
-    // 2. Test exact phone search and RecentList capacity limit
-    cout << "--- 2. Testing Search & RecentList (Max 5) ---\n";
-    string phones[] = {"0500-0101", "0500-0102", "0500-0103", "0500-33455", "0500-0105", "0500-0106"};
-    for (const string& p : phones) {
-        Contact* found = phoneTable.search(p);
-        if (found != nullptr) {
-            recentContacts.addRecent(found); // Saleh (1st) gets evicted when Omar (6th) is added
+    if (line.empty())
+        return -1;
+
+    for (size_t i = 0; i < line.size(); i++)
+    {
+        if (line[i] < '0' || line[i] > '9')
+            return -1;
+    }
+
+    if (line.size() > 3)
+        return -1;
+
+    return stoi(line);
+}
+
+static void showMenu()
+{
+    cout << "\n1. Add Contact\n"
+         << "2. Search by Phone\n"
+         << "3. Search by Name\n"
+         << "4. Search by Name Prefix\n"
+         << "5. Update Contact\n"
+         << "6. Delete Contact\n"
+         << "7. Display All (A-Z)\n"
+         << "8. Recently Viewed Contacts\n"
+         << "9. Undo\n"
+         << "10. Exit\n";
+}
+
+int main()
+{
+    ContactManager manager;
+
+    manager.loadFromFile(DATA_FILE);
+
+    bool running = true;
+    while (running)
+    {
+        showMenu();
+        int choice = readChoice();
+
+        string name, phone, email, prefix, newName, newPhone, newEmail;
+
+        switch (choice)
+        {
+        case 1:
+            if (!readLine("Enter Name: ", name) ||
+                !readLine("Enter Phone: ", phone) ||
+                !readLine("Enter Email: ", email))
+            {
+                running = false;
+                break;
+            }
+            manager.addContact(name, phone, email);
+            break;
+
+        case 2:
+            if (!readLine("Enter Phone: ", phone))
+            {
+                running = false;
+                break;
+            }
+            manager.searchByPhone(phone);
+            break;
+
+        case 3:
+            if (!readLine("Enter Name: ", name))
+            {
+                running = false;
+                break;
+            }
+            manager.searchByName(name);
+            break;
+
+        case 4:
+            if (!readLine("Enter Name Prefix: ", prefix))
+            {
+                running = false;
+                break;
+            }
+            manager.searchByPrefix(prefix);
+            break;
+
+        case 5:
+            if (!readLine("Enter Phone of contact to update: ", phone) ||
+                !readLine("New Name (leave empty to keep): ", newName) ||
+                !readLine("New Phone (leave empty to keep): ", newPhone) ||
+                !readLine("New Email (leave empty to keep): ", newEmail))
+            {
+                running = false;
+                break;
+            }
+            manager.updateContact(phone, newName, newPhone, newEmail);
+            break;
+
+        case 6:
+            if (!readLine("Enter Phone to Delete: ", phone))
+            {
+                running = false;
+                break;
+            }
+            manager.deleteContact(phone);
+            break;
+
+        case 7:
+            manager.displayAll();
+            break;
+
+        case 8:
+            manager.showRecent();
+            break;
+
+        case 9:
+            manager.undo();
+            break;
+
+        case 10:
+        case -2: 
+            running = false;
+            break;
+
+        default:
+            cout << "[Error] Invalid choice. Please enter a number from 1 to 10.\n";
+            break;
         }
     }
-    recentContacts.displayRecent();
 
-    // 3. Test moving an already-viewed contact to the front
-    cout << "\n--- 3. Re-viewing Hend (0500-0103) ---\n";
-    Contact* hend = phoneTable.search("0500-0103");
-    if (hend != nullptr) recentContacts.addRecent(hend);
-    recentContacts.displayRecent();
-
-    // 4. Test phone number update synchronization
-    cout << "\n--- 4. Updating Zeina's Phone to 0500-9999 ---\n";
-    string oldPhone = c2->phone;
-    c2->phone = "0500-9999";
-    phoneTable.updatePhone(oldPhone, c2);
-    cout << "Old phone (0500-0102): " << (phoneTable.search("0500-0102") ? "Found" : "Not Found (Expected)") << "\n";
-    Contact* updated = phoneTable.search("0500-9999");
-    cout << "New phone (0500-9999): " << (updated ? "Found -> " + updated->name : "Not Found") << "\n";
-
-    // 5. Test deletion synchronization across HashTable and RecentList
-    cout << "\n--- 5. Deleting Hend (0500-0103) ---\n";
-    phoneTable.remove("0500-0103");
-    recentContacts.removeContact(c3);
-    recentContacts.displayRecent();
-
-    // Clean
-    delete c1; delete c2; delete c3; delete c4; delete c5; delete c6; delete dup;
+    // Save contacts before exiting
+    manager.saveToFile(DATA_FILE);
+    cout << "Contacts saved. Goodbye!\n";
     return 0;
 }
